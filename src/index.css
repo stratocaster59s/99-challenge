@@ -296,6 +296,33 @@ button.ghost:hover {
   line-height: 1.6;
 }
 
+/* ---------- 語言切換 ---------- */
+
+.lang-switch {
+  display: flex;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  overflow: hidden;
+  opacity: 0.85;
+}
+
+.lang-switch button {
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  padding: 5px 14px;
+  border: 0;
+  cursor: pointer;
+  color: inherit;
+  background: transparent;
+  transition: background 0.2s ease;
+}
+
+.lang-switch button[aria-pressed='true'] {
+  background: rgba(40, 25, 80, 0.55);
+  color: #fff;
+}
+
 /* ---------- 練習範圍 ---------- */
 
 .tables {

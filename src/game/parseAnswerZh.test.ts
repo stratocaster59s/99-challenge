@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HOMOPHONE_GROUPS, isCorrect } from './parseAnswer'
+import { HOMOPHONE_GROUPS, isCorrect } from './parseAnswerZh'
 
 function expectAll(cases: Array<[heard: string, answer: number]>, expected: boolean) {
   for (const [heard, answer] of cases) {
