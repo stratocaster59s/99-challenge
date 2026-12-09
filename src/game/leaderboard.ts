@@ -1,7 +1,9 @@
 /**
- * 本地排行榜,存在 localStorage(同一個網址下重啟瀏覽器/電腦都會保留)。
+ * 本地排行榜,存在 cookie(同一個網址下重啟瀏覽器/電腦都會保留)。
  * 每個模式各保留前 10 名。
+ * cookie 裡沒有紀錄時,會沿用存在 localStorage 的榜單。
  */
+import { getCookie, setCookie } from '../storage/cookies'
 
 export type BoardMode = 'classic' | 'rush'
 
@@ -19,17 +21,28 @@ export interface Board {
 const KEY = '99-leaderboard'
 const MAX_ENTRIES = 10
 
-export function loadBoard(): Board {
+function parseBoard(raw: string | null): Board | null {
+  if (!raw) return null
   try {
-    const raw = localStorage.getItem(KEY)
-    if (raw) {
-      const b = JSON.parse(raw)
-      return { classic: b.classic ?? [], rush: b.rush ?? [] }
-    }
+    const b = JSON.parse(raw)
+    return { classic: b.classic ?? [], rush: b.rush ?? [] }
   } catch {
-    /* 壞資料就重來 */
+    return null // 壞資料就重來
   }
-  return { classic: [], rush: [] }
+}
+
+function readLocalStorage(): string | null {
+  try {
+    return localStorage.getItem(KEY)
+  } catch {
+    return null
+  }
+}
+
+export function loadBoard(): Board {
+  const stored = getCookie(KEY)
+  if (stored !== null) return parseBoard(stored) ?? { classic: [], rush: [] }
+  return parseBoard(readLocalStorage()) ?? { classic: [], rush: [] }
 }
 
 /** 寫入一場成績,回傳新榜單與本場名次(沒進前 10 則為 null) */
@@ -45,11 +58,7 @@ export function recordScore(
   list.sort((a, b) => b.score - a.score || Date.parse(a.date) - Date.parse(b.date))
   const idx = list.indexOf(entry)
   board[mode] = list.slice(0, MAX_ENTRIES)
-  try {
-    localStorage.setItem(KEY, JSON.stringify(board))
-  } catch {
-    /* 寫不進去就算了,不影響遊戲 */
-  }
+  setCookie(KEY, JSON.stringify(board))
   return { board, rank: idx < MAX_ENTRIES ? idx + 1 : null }
 }
 
