@@ -6,12 +6,13 @@ import { useSpeech, speechSupported } from './speech/useSpeech'
 import LevelBackground from './components/LevelBackground'
 import { initAudio, playCorrect, playWrong, playLevelUp } from './audio/sfx'
 import { loadBoard, recordScore, fmtDate, type Board } from './game/leaderboard'
+import { ALL_TABLES, loadTables, saveTables, toggleTable } from './game/tables'
 
 type Phase = 'idle' | 'show' | 'listen' | 'feedback' | 'levelup' | 'gameover'
 type Mode = 'classic' | 'rush'
 
 const RUSH_MS = 60_000
-const RUSH_DECK_LEVEL = 3 // 極限模式固定考 2~9 全範圍
+const RUSH_DECK_LEVEL = 3 // 極限模式不分等級,一開始就考到 9
 const RUSH_DECK_KEY = -1
 
 interface Verdict {
@@ -36,6 +37,7 @@ export default function App() {
   const [board, setBoard] = useState<Board>(() => loadBoard())
   const [lastRank, setLastRank] = useState<number | null>(null)
   const [showBoard, setShowBoard] = useState(false)
+  const [tables, setTables] = useState<number[]>(() => loadTables())
 
   const judgedRef = useRef(true)
   const listeningRef = useRef(false)
@@ -55,6 +57,7 @@ export default function App() {
   const abortRef = useRef<() => void>(() => {})
   const deckRef = useRef<Question[]>([])
   const deckLevelRef = useRef(0)
+  const tablesRef = useRef(tables)
 
   const supported = speechSupported()
 
@@ -107,8 +110,9 @@ export default function App() {
     if (deckLevelRef.current !== deckKey || deckRef.current.length === 0) {
       deckRef.current =
         modeRef.current === 'rush'
-          ? buildDeck(RUSH_DECK_LEVEL, 11) // 極限模式不出個位數和 10 的答案,單音節太難辨識
-          : buildDeck(levelRef.current)
+          ? // 極限模式不出個位數和 10 的答案,單音節太難辨識
+            buildDeck(RUSH_DECK_LEVEL, { tables: tablesRef.current, minAnswer: 11 })
+          : buildDeck(levelRef.current, { tables: tablesRef.current })
       deckLevelRef.current = deckKey
     }
     // 下一張和上一題答案相同(例如 7×8 緊接 8×7)就先移到堆底
@@ -150,6 +154,12 @@ export default function App() {
     },
     [nextQuestion],
   )
+
+  const changeTables = useCallback((next: number[]) => {
+    tablesRef.current = next
+    setTables(next)
+    saveTables(next)
+  }, [])
 
   // ── Home 鍵:警示彈窗 + 暫停 ──
 
@@ -363,6 +373,26 @@ export default function App() {
               {board.rush[0] && <> ・ 最高 {board.rush[0].score} 題</>}
             </p>
           </div>
+          <fieldset className="tables">
+            <legend>練習範圍</legend>
+            <div className="table-list">
+              {ALL_TABLES.map((n) => (
+                <label key={n} className="table-chip">
+                  <input
+                    type="checkbox"
+                    checked={tables.includes(n)}
+                    onChange={() => changeTables(toggleTable(tables, n))}
+                  />
+                  <span>{n}</span>
+                </label>
+              ))}
+            </div>
+            <p className="mode-desc">
+              {tables.length === ALL_TABLES.length
+                ? '全部都練,範圍隨等級逐步加大'
+                : `只練 ${tables.join('、')} 的乘法(× 1 到 9)`}
+            </p>
+          </fieldset>
           <button className="ghost" onClick={() => setShowBoard(true)}>
             🏆 排行榜
           </button>

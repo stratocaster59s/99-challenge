@@ -18,9 +18,11 @@
 |---|---|---|
 | 玩法 | 每答對 10 題升一級,3 條命 | 60 秒內盡量答,答對馬上換下一題,不扣命 |
 | 時限 | 每題 8 秒起,逐級遞減到 2.5 秒 | 只有全域 60 秒倒數 |
-| 題目 | 隨等級擴大範圍、加重易錯題 | 2~9 全範圍,排除個位數答案(單音節難辨識) |
+| 題目 | 隨等級擴大範圍、加重易錯題 | 1~9 全範圍,排除個位數答案(單音節難辨識) |
 
-成績會記進**本地排行榜**(localStorage,各模式前 10 名)。
+首頁的**練習範圍**可以分別勾選 1~9(勾 2 表示出 2×1 到 2×9),預設全選。只勾部分時,勾選的乘法從第一關就全部出現。
+
+成績會記進**本地排行榜**(各模式前 10 名)。練習範圍與排行榜都存在瀏覽器 cookie,下次開啟沿用。
 
 ## 為什麼語音辨識聽得懂?
 
@@ -47,6 +49,7 @@
 npm install
 npm run dev    # http://localhost:5173
 npm run build  # 產出 dist/
+npm test       # 單元測試(vitest)
 ```
 
 推上 `main` 分支會由 GitHub Actions 自動部署到 GitHub Pages。
@@ -59,8 +62,10 @@ src/
 ├─ game/
 │  ├─ parseAnswer.ts          # ASR 後處理:同音字/口訣/容錯解讀層
 │  ├─ questions.ts            # 洗牌牌堆出題(一輪內不重複)
+│  ├─ tables.ts               # 練習範圍設定
 │  ├─ levels.ts               # 等級、時限、主題配色
-│  └─ leaderboard.ts          # localStorage 排行榜
+│  └─ leaderboard.ts          # 排行榜
+├─ storage/cookies.ts         # cookie 讀寫
 ├─ speech/useSpeech.ts        # Web Speech API 封裝(多候選、靜音續聽)
 ├─ components/LevelBackground.tsx  # Three.js 程序化等距場景
 └─ audio/sfx.ts               # Web Audio 合成音效
