@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react'
 
 interface Handlers {
+  /** 辨識語言(BCP 47,例:zh-TW、en-US) */
+  lang: string
+  /** 使用者拒絕麥克風權限時顯示的訊息 */
+  micDeniedMessage: string
   /**
    * 每次辨識更新都會呼叫。
    * texts 是「整段語音的多個候選讀法」(第 0 個是引擎最有把握的);
@@ -48,7 +52,7 @@ export function useSpeech(handlers: Handlers) {
     const SR = getSR()
     if (!SR) return
     const rec = new SR()
-    rec.lang = 'zh-TW'
+    rec.lang = handlersRef.current.lang
     rec.interimResults = true
     rec.continuous = true
     rec.maxAlternatives = MAX_ALTERNATIVES
@@ -79,7 +83,7 @@ export function useSpeech(handlers: Handlers) {
     }
     rec.onerror = (e: any) => {
       if (e.error === 'not-allowed') {
-        alert('需要麥克風權限才能玩,請允許後重新整理。')
+        alert(handlersRef.current.micDeniedMessage)
       }
     }
     recRef.current = rec

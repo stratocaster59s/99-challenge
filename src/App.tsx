@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildDeck, type Question } from './game/questions'
 import { getTheme, getTimeLimit, CORRECT_PER_LEVEL, MAX_LIVES } from './game/levels'
-import { interpret } from './game/parseAnswer'
+import { ANSWER_PARSERS } from './game/answerParsers'
 import { matchDecision, SETTLE_MS } from './game/verdictTiming'
 import { useSpeech, speechSupported } from './speech/useSpeech'
 import LevelBackground from './components/LevelBackground'
 import { initAudio, playCorrect, playWrong, playLevelUp } from './audio/sfx'
 import { loadBoard, recordScore, fmtDate, type Board } from './game/leaderboard'
 import { ALL_TABLES, loadTables, saveTables, toggleTable } from './game/tables'
+import { LANGS, loadLang, saveLang, type Lang } from './i18n/lang'
+import { STRINGS } from './i18n/strings'
 
 type Phase = 'idle' | 'show' | 'listen' | 'feedback' | 'levelup' | 'gameover'
 type Mode = 'classic' | 'rush'
@@ -39,6 +41,8 @@ export default function App() {
   const [lastRank, setLastRank] = useState<number | null>(null)
   const [showBoard, setShowBoard] = useState(false)
   const [tables, setTables] = useState<number[]>(() => loadTables())
+  const [lang, setLang] = useState<Lang>(() => loadLang())
+  const t = STRINGS[lang]
 
   const judgedRef = useRef(true)
   const listeningRef = useRef(false)
@@ -61,6 +65,7 @@ export default function App() {
   const deckRef = useRef<Question[]>([])
   const deckLevelRef = useRef(0)
   const tablesRef = useRef(tables)
+  const langRef = useRef(lang)
 
   const supported = speechSupported()
 
@@ -84,6 +89,8 @@ export default function App() {
   }, [])
 
   const { start, stop, abort } = useSpeech({
+    lang: t.speechLang,
+    micDeniedMessage: t.micDenied,
     onResult: (texts, isFinal) => {
       if (judgedRef.current) return
       const full = texts.map((t) => baseRef.current + t)
@@ -94,7 +101,7 @@ export default function App() {
       if (!q) return
       // 任一候選解讀出正解就過,不必等倒數;
       // 解讀不出正解時不判錯——時間內可以重講一次
-      const decision = matchDecision(full, q.answer, isFinal)
+      const decision = matchDecision(langRef.current, full, q.answer, isFinal)
       if (decision === 'hold') {
         // 文字沒變就讓原本的等待繼續走,變了才重新起算
         if (heldTextRef.current === full[0]) return
@@ -120,7 +127,7 @@ export default function App() {
   /** 目前聽到的內容是不是正解(不管這句話說完了沒) */
   const heardCorrect = useCallback(() => {
     const q = questionRef.current
-    return !!q && matchDecision(altsRef.current, q.answer, true) === 'confirm'
+    return !!q && matchDecision(langRef.current, altsRef.current, q.answer, true) === 'confirm'
   }, [])
 
   const nextQuestion = useCallback(() => {
@@ -174,6 +181,17 @@ export default function App() {
     },
     [nextQuestion],
   )
+
+  const changeLang = useCallback((next: Lang) => {
+    langRef.current = next
+    setLang(next)
+    saveLang(next)
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.lang = t.htmlLang
+    document.title = t.title
+  }, [t])
 
   const changeTables = useCallback((next: number[]) => {
     tablesRef.current = next
@@ -319,6 +337,8 @@ export default function App() {
   }, [phase, stop, judge, heardCorrect])
 
   const theme = getTheme(level)
+  const themeName = t.themeNames[level - 1] ?? t.realm(level)
+  const heardNumber = verdict?.heard ? ANSWER_PARSERS[lang].interpret(verdict.heard) : null
   const inGame = phase === 'show' || phase === 'listen' || phase === 'feedback' || phase === 'levelup'
   const ringProgress =
     mode === 'rush' ? rushRemaining / RUSH_MS : limitMs > 0 ? remaining / limitMs : 0
@@ -330,9 +350,9 @@ export default function App() {
       <div className="app" style={{ color: '#444' }}>
         <LevelBackground level={1} />
         <div className="card">
-          <h1 className="title">九九・聲之谷</h1>
-          <p>這個瀏覽器不支援語音辨識(Web Speech API)。</p>
-          <p>請改用 Chrome、Edge 或 Safari 開啟。</p>
+          <h1 className="title">{t.title}</h1>
+          <p>{t.unsupported}</p>
+          <p>{t.unsupportedHint}</p>
         </div>
       </div>
     )
@@ -345,11 +365,11 @@ export default function App() {
       {inGame && (
         <header className="hud">
           <div className="hud-item">
-            <button className="home-btn" onClick={requestHome} aria-label="返回首頁">
+            <button className="home-btn" onClick={requestHome} aria-label={t.homeAria}>
               ⌂
             </button>
             Lv.{level}
-            <span className="hud-sub">{theme.name}</span>
+            <span className="hud-sub">{themeName}</span>
           </div>
           {mode === 'classic' ? (
             <div className="hud-item dots">
@@ -366,33 +386,40 @@ export default function App() {
               <span className="heart-off">{'♥'.repeat(Math.max(0, MAX_LIVES - lives))}</span>
             </div>
           ) : (
-            <div className="hud-item">{score} 題</div>
+            <div className="hud-item">{t.score(score)}</div>
           )}
         </header>
       )}
 
       {phase === 'idle' && (
         <div className="card enter">
-          <h1 className="title">九九・聲之谷</h1>
-          <p className="subtitle">看題目,開口說答案。</p>
+          <div className="lang-switch" role="group">
+            {LANGS.map((l) => (
+              <button key={l} aria-pressed={l === lang} onClick={() => changeLang(l)}>
+                {STRINGS[l].langName}
+              </button>
+            ))}
+          </div>
+          <h1 className="title">{t.title}</h1>
+          <p className="subtitle">{t.subtitle}</p>
           <div className="mode-list">
             <button className="primary" onClick={() => startGame('classic')}>
-              經典模式
+              {t.classic}
             </button>
             <p className="mode-desc">
-              每答對十題登上一層新的山谷,時限越來越短
-              {board.classic[0] && <> ・ 最高 {board.classic[0].score} 題</>}
+              {t.classicDesc}
+              {board.classic[0] && <> ・ {t.best(board.classic[0].score)}</>}
             </p>
             <button className="primary rush-btn" onClick={() => startGame('rush')}>
-              極限模式 ⏱ 60 秒
+              {t.rush}
             </button>
             <p className="mode-desc">
-              一分鐘內盡量答,答對馬上換下一題,不扣命
-              {board.rush[0] && <> ・ 最高 {board.rush[0].score} 題</>}
+              {t.rushDesc}
+              {board.rush[0] && <> ・ {t.best(board.rush[0].score)}</>}
             </p>
           </div>
           <fieldset className="tables">
-            <legend>練習範圍</legend>
+            <legend>{t.tablesLegend}</legend>
             <div className="table-list">
               {ALL_TABLES.map((n) => (
                 <label key={n} className="table-chip">
@@ -406,15 +433,13 @@ export default function App() {
               ))}
             </div>
             <p className="mode-desc">
-              {tables.length === ALL_TABLES.length
-                ? '全部都練,範圍隨等級逐步加大'
-                : `只練 ${tables.join('、')} 的乘法(× 1 到 9)`}
+              {tables.length === ALL_TABLES.length ? t.tablesAll : t.tablesSome(tables)}
             </p>
           </fieldset>
           <button className="ghost" onClick={() => setShowBoard(true)}>
-            🏆 排行榜
+            🏆 {t.leaderboard}
           </button>
-          <p className="hint">按下後請允許使用麥克風</p>
+          <p className="hint">{t.micHint}</p>
         </div>
       )}
 
@@ -442,31 +467,29 @@ export default function App() {
                 </svg>
                 <div className="ring-num">{ringLabel}</div>
               </div>
-              <div className="transcript">{transcript || '請說出答案⋯'}</div>
+              <div className="transcript">{transcript || t.sayAnswer}</div>
               <button className="primary" onClick={submitNow}>
-                {mode === 'rush' ? '跳過此題 →' : '✓ 作答完畢'}
+                {mode === 'rush' ? t.skip : t.done}
               </button>
             </>
           )}
 
-          {phase === 'show' && <div className="transcript">準備⋯</div>}
+          {phase === 'show' && <div className="transcript">{t.ready}</div>}
 
           {phase === 'feedback' && verdict && (
             <div className={`verdict ${verdict.ok ? 'ok' : 'no'}`}>
               <div className="verdict-mark">{verdict.ok ? '◯' : '✕'}</div>
               {verdict.heard ? (
                 <div className="verdict-heard">
-                  聽到:「{verdict.heard.trim()}」
-                  {!verdict.ok && interpret(verdict.heard) !== null && (
-                    <> → 解讀為 {interpret(verdict.heard)}</>
-                  )}
+                  {t.heard(verdict.heard.trim())}
+                  {!verdict.ok && heardNumber !== null && t.interpretedAs(heardNumber)}
                 </div>
               ) : (
-                <div className="verdict-heard">沒有聽到答案</div>
+                <div className="verdict-heard">{t.heardNothing}</div>
               )}
               {!verdict.ok && (
                 <div className="verdict-answer">
-                  正解 {question.a} × {question.b} = {question.answer}
+                  {t.correctAnswer(question.a, question.b, question.answer)}
                 </div>
               )}
             </div>
@@ -477,43 +500,37 @@ export default function App() {
       {phase === 'levelup' && (
         <div className="card enter levelup">
           <div className="levelup-badge">▲</div>
-          <h2>登上 Lv.{level}</h2>
+          <h2>{t.levelUp(level)}</h2>
           <p className="subtitle">
-            {theme.name} ・ 每題 {getTimeLimit(level)} 秒
+            {themeName} ・ {t.perQuestion(getTimeLimit(level))}
           </p>
         </div>
       )}
 
       {phase === 'gameover' && (
         <div className="card enter">
-          <h1 className="title">{mode === 'rush' ? '時間到' : '旅程結束'}</h1>
+          <h1 className="title">{mode === 'rush' ? t.timeUp : t.journeyEnd}</h1>
           <p className="gameover-stat">
-            {mode === 'rush' ? (
-              <>60 秒內答對 {score} 題</>
-            ) : (
-              <>
-                抵達 Lv.{level} ・ 共答對 {score} 題
-              </>
-            )}
+            {mode === 'rush' ? t.rushResult(score) : t.classicResult(level, score)}
           </p>
-          {lastRank === 1 && <p className="best">★ 新紀錄!</p>}
-          {lastRank !== null && lastRank > 1 && <p className="best">排行榜 第 {lastRank} 名</p>}
+          {lastRank === 1 && <p className="best">{t.newRecord}</p>}
+          {lastRank !== null && lastRank > 1 && <p className="best">{t.rank(lastRank)}</p>}
           {board[mode].length > 0 && (
             <ol className="board-list small">
               {board[mode].slice(0, 5).map((e, i) => (
                 <li key={e.date + i} className={lastRank === i + 1 ? 'me' : ''}>
                   <span className="board-rank">{i + 1}</span>
-                  <span>{e.score} 題</span>
+                  <span>{t.score(e.score)}</span>
                   <span className="board-date">{fmtDate(e.date)}</span>
                 </li>
               ))}
             </ol>
           )}
           <button className="primary" onClick={() => startGame(mode)}>
-            再挑戰一次
+            {t.playAgain}
           </button>
           <button className="ghost" onClick={goHome}>
-            回首頁
+            {t.home}
           </button>
         </div>
       )}
@@ -521,19 +538,19 @@ export default function App() {
       {showBoard && (
         <div className="overlay" onClick={() => setShowBoard(false)}>
           <div className="card board enter" onClick={(e) => e.stopPropagation()}>
-            <h2 className="confirm-title">🏆 排行榜</h2>
+            <h2 className="confirm-title">🏆 {t.leaderboard}</h2>
             <div className="board-cols">
               {(['classic', 'rush'] as const).map((m) => (
                 <div key={m} className="board-col">
-                  <h3>{m === 'classic' ? '經典' : '極限 60s'}</h3>
+                  <h3>{m === 'classic' ? t.boardClassic : t.boardRush}</h3>
                   {board[m].length === 0 ? (
-                    <p className="board-empty">尚無紀錄</p>
+                    <p className="board-empty">{t.noRecords}</p>
                   ) : (
                     <ol className="board-list">
                       {board[m].map((e, i) => (
                         <li key={e.date + i}>
                           <span className="board-rank">{i + 1}</span>
-                          <span>{e.score} 題</span>
+                          <span>{t.score(e.score)}</span>
                           <span className="board-date">{fmtDate(e.date)}</span>
                         </li>
                       ))}
@@ -543,7 +560,7 @@ export default function App() {
               ))}
             </div>
             <button className="ghost" onClick={() => setShowBoard(false)}>
-              關閉
+              {t.close}
             </button>
           </div>
         </div>
@@ -552,14 +569,14 @@ export default function App() {
       {confirmHome && (
         <div className="overlay">
           <div className="card confirm enter">
-            <p className="confirm-title">要返回首頁嗎?</p>
-            <p className="subtitle">目前的進度會消失,不會留下紀錄。</p>
+            <p className="confirm-title">{t.confirmHomeTitle}</p>
+            <p className="subtitle">{t.confirmHomeDesc}</p>
             <div className="confirm-row">
               <button className="ghost" onClick={resumeGame}>
-                繼續遊戲
+                {t.resume}
               </button>
               <button className="primary" onClick={goHome}>
-                返回首頁
+                {t.backHome}
               </button>
             </div>
           </div>
