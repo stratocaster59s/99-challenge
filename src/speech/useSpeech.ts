@@ -5,6 +5,7 @@ interface Handlers {
    * 每次辨識更新都會呼叫。
    * texts 是「整段語音的多個候選讀法」(第 0 個是引擎最有把握的);
    * 單字答案常常只在第 2、3 候選裡才是正確的數字,所以全部都要檢查。
+   * isFinal 為 true 表示目前聽到的內容都已定稿(玩家這句話說完了)。
    */
   onResult: (texts: string[], isFinal: boolean) => void
   /** 辨識引擎自行結束時呼叫(例如靜音逾時) */
@@ -64,9 +65,9 @@ export function useSpeech(handlers: Handlers) {
         const t = parts.join(' ').trim()
         if (t && !texts.includes(t)) texts.push(t)
       }
-      let isFinal = false
+      let isFinal = true
       for (let i = 0; i < e.results.length; i++) {
-        if (e.results[i].isFinal) isFinal = true
+        if (!e.results[i].isFinal) isFinal = false
       }
       if (texts.length) handlersRef.current.onResult(texts, isFinal)
     }
