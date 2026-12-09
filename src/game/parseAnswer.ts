@@ -138,15 +138,37 @@ function cnRuns(text: string): string[] {
   return [...text.matchAll(CN_CHAR_CLASS)].map((m) => m[0])
 }
 
+/**
+ * 連續說好幾個數字(先說錯再改口)時,引擎常把它們黏成一串:「46、56」→「4656」。
+ * 答案最多兩位數,所以把三位以上的數字串拆回兩位一組;
+ * 位數是奇數時,落單的個位數可能在最前面或最後面,兩種切法都算。
+ */
+function splitGluedDigits(digits: string): number[] {
+  if (digits.length < 3) return []
+  const odd = digits.length % 2
+  const out: number[] = []
+  for (const lead of odd ? [0, 1] : [0]) {
+    if (lead) out.push(parseInt(digits[0], 10))
+    for (let i = lead; i + 2 <= digits.length; i += 2) {
+      if (digits[i] !== '0') out.push(parseInt(digits.slice(i, i + 2), 10))
+    }
+    if (odd && !lead) out.push(parseInt(digits[digits.length - 1], 10))
+  }
+  return out
+}
+
 /** 從一段文字抽出所有候選數字(阿拉伯 + 中文極大視窗) */
 export function extractCandidates(text: string): number[] {
   const out: number[] = []
-  for (const m of text.matchAll(/\d+/g)) {
+  // 引擎可能替黏在一起的數字加上千分位(「4,656」),先拿掉
+  const plain = text.replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
+  for (const m of plain.matchAll(/\d+/g)) {
     out.push(parseInt(m[0], 10))
     // 同一個數字重複講(引擎黏成「66」)→ 也視為單一數字 6
     if (m[0].length > 1 && new Set(m[0]).size === 1) out.push(parseInt(m[0][0], 10))
+    out.push(...splitGluedDigits(m[0]))
   }
-  for (const run of cnRuns(text)) {
+  for (const run of cnRuns(plain)) {
     for (const [i, j] of maximalSpans(run)) {
       const v = cnToNumber(run.slice(i, j))
       if (v !== null) out.push(v)
@@ -156,6 +178,8 @@ export function extractCandidates(text: string): number[] {
       const v = cnToNumber(run[0])
       if (v !== null) out.push(v)
     }
+    // 中文版的黏成一串:「四六五六」(省略「十」的 46、56)
+    if (!/[十拾]/.test(run)) out.push(...splitGluedDigits([...run].map((ch) => CN_DIGIT[ch]).join('')))
   }
   return out
 }
