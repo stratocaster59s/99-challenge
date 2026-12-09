@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildDeck, type Question } from './game/questions'
 import { getTheme, getTimeLimit, CORRECT_PER_LEVEL, MAX_LIVES } from './game/levels'
-import { isCorrect, interpret } from './game/parseAnswer'
+import { interpret } from './game/parseAnswer'
+import { matchDecision, SETTLE_MS } from './game/verdictTiming'
 import { useSpeech, speechSupported } from './speech/useSpeech'
 import LevelBackground from './components/LevelBackground'
 import { initAudio, playCorrect, playWrong, playLevelUp } from './audio/sfx'
@@ -42,6 +43,8 @@ export default function App() {
   const judgedRef = useRef(true)
   const listeningRef = useRef(false)
   const tickRef = useRef<number>(0)
+  const settleRef = useRef<number>(0)
+  const heldTextRef = useRef<string | null>(null) // 正在等它說完的那段文字
   const deadlineRef = useRef(0)
   const rushDeadlineRef = useRef(0)
   const pausedRushRemainRef = useRef(0)
@@ -66,6 +69,7 @@ export default function App() {
     judgedRef.current = true
     listeningRef.current = false
     window.clearInterval(tickRef.current)
+    window.clearTimeout(settleRef.current)
     abortRef.current()
     setVerdict({ ok, heard })
     if (ok) playCorrect()
@@ -80,7 +84,7 @@ export default function App() {
   }, [])
 
   const { start, stop, abort } = useSpeech({
-    onResult: (texts, _isFinal) => {
+    onResult: (texts, isFinal) => {
       if (judgedRef.current) return
       const full = texts.map((t) => baseRef.current + t)
       transcriptRef.current = full[0]
@@ -88,11 +92,20 @@ export default function App() {
       setTranscript(full[0])
       const q = questionRef.current
       if (!q) return
-      // 任一候選解讀出正解就立刻過,不必等倒數;
+      // 任一候選解讀出正解就過,不必等倒數;
       // 解讀不出正解時不判錯——時間內可以重講一次
-      if (full.some((t) => isCorrect(t, q.answer))) {
-        judge(true, full[0])
+      const decision = matchDecision(full, q.answer, isFinal)
+      if (decision === 'hold') {
+        // 文字沒變就讓原本的等待繼續走,變了才重新起算
+        if (heldTextRef.current === full[0]) return
+        heldTextRef.current = full[0]
+        window.clearTimeout(settleRef.current)
+        settleRef.current = window.setTimeout(() => judge(true, transcriptRef.current), SETTLE_MS)
+        return
       }
+      heldTextRef.current = null
+      window.clearTimeout(settleRef.current)
+      if (decision === 'confirm') judge(true, full[0])
     },
     onEnd: () => {
       // 引擎因靜音自行結束:時間還沒到就重啟續聽,保留已聽到的內容
@@ -103,6 +116,12 @@ export default function App() {
     },
   })
   abortRef.current = abort
+
+  /** 目前聽到的內容是不是正解(不管這句話說完了沒) */
+  const heardCorrect = useCallback(() => {
+    const q = questionRef.current
+    return !!q && matchDecision(altsRef.current, q.answer, true) === 'confirm'
+  }, [])
 
   const nextQuestion = useCallback(() => {
     // 牌堆發完(或換了等級/模式)才重洗,一輪內保證不重複
@@ -128,6 +147,7 @@ export default function App() {
     transcriptRef.current = ''
     altsRef.current = []
     baseRef.current = ''
+    heldTextRef.current = null
     setTranscript('')
     setVerdict(null)
     judgedRef.current = true // show 階段尚不可判定
@@ -170,6 +190,8 @@ export default function App() {
     judgedRef.current = true
     listeningRef.current = false
     window.clearInterval(tickRef.current)
+    window.clearTimeout(settleRef.current)
+    heldTextRef.current = null
     abortRef.current()
     setConfirmHome(true)
   }, [])
@@ -208,7 +230,7 @@ export default function App() {
       tickRef.current = window.setInterval(() => {
         const r = deadlineRef.current - Date.now()
         setRemaining(Math.max(0, r))
-        if (r <= 0) judge(false, transcriptRef.current)
+        if (r <= 0) judge(heardCorrect(), transcriptRef.current)
       }, 50)
       return () => window.clearInterval(tickRef.current)
     }
@@ -292,13 +314,9 @@ export default function App() {
     stop()
     const grace = modeRef.current === 'rush' ? 300 : 700
     window.setTimeout(() => {
-      if (!judgedRef.current) {
-        const q = questionRef.current
-        const ok = !!q && altsRef.current.some((t) => isCorrect(t, q.answer))
-        judge(ok, transcriptRef.current)
-      }
+      if (!judgedRef.current) judge(heardCorrect(), transcriptRef.current)
     }, grace)
-  }, [phase, stop, judge])
+  }, [phase, stop, judge, heardCorrect])
 
   const theme = getTheme(level)
   const inGame = phase === 'show' || phase === 'listen' || phase === 'feedback' || phase === 'levelup'
