@@ -284,3 +284,70 @@ describe('同音字表', () => {
     }
   })
 })
+
+describe('孩童發音被聽成別的字', () => {
+  it('九被聽成 ㄐㄧㄤ、ㄐㄧㄠ(講、教)', () => {
+    expectAll(
+      [
+        ['講', 9],
+        ['教', 9],
+        ['叫', 9],
+        ['江', 9],
+        ['四十教', 49],
+        ['十講', 19],
+      ],
+      true,
+    )
+  })
+
+  it('六被聽成 ㄌㄧㄠ(料)', () => {
+    expectAll(
+      [
+        ['料', 6],
+        ['聊', 6],
+        ['三十料', 36],
+        ['十料', 16],
+      ],
+      true,
+    )
+  })
+
+  it('句尾的「了」不當成六', () => {
+    expectAll([['二十了', 26]], false)
+  })
+
+  it('整句只有一聲「嗯」時當成五', () => {
+    expectAll(
+      [
+        ['嗯', 5],
+        ['恩', 5],
+        ['嗯。', 5],
+        ['嗯嗯', 5],
+      ],
+      true,
+    )
+  })
+
+  it('「嗯」夾在其他字之間仍是語助詞', () => {
+    expectAll(
+      [
+        ['嗯 六', 56],
+        ['嗯六', 56],
+        ['嗯', 15],
+        ['嗯 八', 5],
+      ],
+      false,
+    )
+    expectAll([['嗯 五十六', 56]], true)
+  })
+
+  it('同一個字不會同時歸在兩個數字底下', () => {
+    const seen = new Map<string, string>()
+    for (const [numeral, soundAlikes] of HOMOPHONE_GROUPS) {
+      for (const ch of soundAlikes) {
+        expect(seen.get(ch), `「${ch}」同時在 ${seen.get(ch)} 與 ${numeral}`).toBeUndefined()
+        seen.set(ch, numeral)
+      }
+    }
+  })
+})
