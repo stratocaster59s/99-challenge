@@ -4,6 +4,7 @@ import { getTheme, getTimeLimit, CORRECT_PER_LEVEL, MAX_LIVES } from './game/lev
 import { ANSWER_PARSERS } from './game/answerParsers'
 import { matchDecision, SETTLE_MS } from './game/verdictTiming'
 import { cueReady } from './game/listenCue'
+import { FEEDBACK_MS } from './game/feedbackTiming'
 import { useSpeech, speechSupported } from './speech/useSpeech'
 import LevelBackground from './components/LevelBackground'
 import { initAudio, playCorrect, playWrong, playLevelUp } from './audio/sfx'
@@ -79,7 +80,7 @@ export default function App() {
     window.clearTimeout(settleRef.current)
     abortRef.current()
     setVerdict({ ok, heard })
-    if (ok) playCorrect()
+    if (ok) playCorrect(modeRef.current)
     else playWrong()
     if (ok) {
       setScore((s) => s + 1)
@@ -303,8 +304,7 @@ export default function App() {
   // 對錯回饋後,決定下一步
   useEffect(() => {
     if (phase !== 'feedback' || confirmHome) return
-    const delay =
-      mode === 'rush' ? (verdict?.ok ? 350 : 900) : verdict?.ok ? 950 : 1600
+    const delay = FEEDBACK_MS[mode][verdict?.ok ? 'correct' : 'wrong']
     const t = window.setTimeout(() => {
       if (mode === 'rush') {
         nextQuestion() // 答對馬上換下一題;時間到由全域倒數負責收場
