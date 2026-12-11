@@ -11,7 +11,7 @@ body,
 }
 
 body {
-  font-family: 'Noto Serif TC', Georgia, 'PingFang TC', serif;
+  font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
