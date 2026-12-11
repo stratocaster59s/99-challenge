@@ -21,53 +21,76 @@ export function initAudio() {
   ensure()
 }
 
-function note(
-  c: AudioContext,
-  freq: number,
-  at: number,
-  dur: number,
-  type: OscillatorType,
-  peak: number,
-) {
-  const osc = c.createOscillator()
-  const g = c.createGain()
-  osc.type = type
-  osc.frequency.setValueAtTime(freq, at)
-  g.gain.setValueAtTime(0, at)
-  g.gain.linearRampToValueAtTime(peak, at + 0.012)
-  g.gain.exponentialRampToValueAtTime(0.0001, at + dur)
-  osc.connect(g)
-  g.connect(c.destination)
-  osc.start(at)
-  osc.stop(at + dur + 0.05)
+export interface Note {
+  freq: number
+  /** 起音時間(秒,相對於音效開始) */
+  at: number
+  /** 長度(秒) */
+  dur: number
+  type: OscillatorType
+  peak: number
 }
 
-/** 答對:清亮的大三和弦鈴聲 + 高八度泛音 */
-export function playCorrect() {
+/** 整段音效從開始到最後一個音結束的長度(毫秒) */
+export function soundLengthMs(notes: Note[]): number {
+  return Math.round(Math.max(...notes.map((n) => n.at + n.dur)) * 1000)
+}
+
+function play(notes: Note[]) {
   const c = ensure()
   if (!c) return
   const t = c.currentTime
-  note(c, 523.25, t, 0.5, 'triangle', 0.22) // C5
-  note(c, 659.25, t + 0.07, 0.5, 'triangle', 0.2) // E5
-  note(c, 783.99, t + 0.14, 0.7, 'triangle', 0.18) // G5
-  note(c, 1567.98, t + 0.14, 0.9, 'sine', 0.07) // G6 泛音
+  for (const n of notes) {
+    const at = t + n.at
+    const osc = c.createOscillator()
+    const g = c.createGain()
+    osc.type = n.type
+    osc.frequency.setValueAtTime(n.freq, at)
+    g.gain.setValueAtTime(0, at)
+    g.gain.linearRampToValueAtTime(n.peak, at + 0.012)
+    g.gain.exponentialRampToValueAtTime(0.0001, at + n.dur)
+    osc.connect(g)
+    g.connect(c.destination)
+    osc.start(at)
+    osc.stop(at + n.dur + 0.05)
+  }
+}
+
+/** 答對:清亮的大三和弦鈴聲 + 高八度泛音;極限模式換題快,用短促版本 */
+export const CORRECT_NOTES: Record<'classic' | 'rush', Note[]> = {
+  classic: [
+    { freq: 523.25, at: 0, dur: 0.5, type: 'triangle', peak: 0.22 }, // C5
+    { freq: 659.25, at: 0.07, dur: 0.5, type: 'triangle', peak: 0.2 }, // E5
+    { freq: 783.99, at: 0.14, dur: 0.7, type: 'triangle', peak: 0.18 }, // G5
+    { freq: 1567.98, at: 0.14, dur: 0.8, type: 'sine', peak: 0.07 }, // G6 泛音
+  ],
+  rush: [
+    { freq: 523.25, at: 0, dur: 0.2, type: 'triangle', peak: 0.22 }, // C5
+    { freq: 659.25, at: 0.04, dur: 0.22, type: 'triangle', peak: 0.2 }, // E5
+    { freq: 783.99, at: 0.08, dur: 0.25, type: 'triangle', peak: 0.18 }, // G5
+    { freq: 1567.98, at: 0.08, dur: 0.25, type: 'sine', peak: 0.07 }, // G6 泛音
+  ],
 }
 
 /** 答錯:低音半音下行,悶悶的 */
+export const WRONG_NOTES: Note[] = [
+  { freq: 196.0, at: 0, dur: 0.3, type: 'sawtooth', peak: 0.1 }, // G3
+  { freq: 185.0, at: 0.13, dur: 0.45, type: 'sawtooth', peak: 0.1 }, // F#3
+]
+
+export function playCorrect(mode: 'classic' | 'rush') {
+  play(CORRECT_NOTES[mode])
+}
+
 export function playWrong() {
-  const c = ensure()
-  if (!c) return
-  const t = c.currentTime
-  note(c, 196.0, t, 0.3, 'sawtooth', 0.1) // G3
-  note(c, 185.0, t + 0.13, 0.45, 'sawtooth', 0.1) // F#3
+  play(WRONG_NOTES)
 }
 
 /** 升級:上行琶音 + 頂端閃光 */
 export function playLevelUp() {
-  const c = ensure()
-  if (!c) return
-  const t = c.currentTime
   const seq = [392.0, 523.25, 659.25, 783.99, 1046.5] // G4 C5 E5 G5 C6
-  seq.forEach((f, i) => note(c, f, t + i * 0.09, 0.55, 'triangle', 0.16))
-  note(c, 2093.0, t + 0.45, 1.1, 'sine', 0.05)
+  play([
+    ...seq.map((freq, i): Note => ({ freq, at: i * 0.09, dur: 0.55, type: 'triangle', peak: 0.16 })),
+    { freq: 2093.0, at: 0.45, dur: 1.1, type: 'sine', peak: 0.05 },
+  ])
 }
