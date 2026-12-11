@@ -17,6 +17,8 @@ interface Handlers {
    * error 是結束前引擎回報的錯誤代碼;正常結束(例如靜音逾時)時為 undefined。
    */
   onEnd?: (error?: string) => void
+  /** 診斷用:引擎的每個事件都會呼叫(事件名稱與補充說明) */
+  onDebug?: (event: string, detail?: string) => void
 }
 
 const MAX_ALTERNATIVES = 5
@@ -40,6 +42,8 @@ export function useSpeech(handlers: Handlers) {
     if (!rec) return
     rec.onresult = null
     rec.onaudiostart = null
+    rec.onspeechstart = null
+    rec.onspeechend = null
     rec.onend = null
     rec.onerror = null
     try {
@@ -56,6 +60,7 @@ export function useSpeech(handlers: Handlers) {
     const SR = getSR()
     if (!SR) return
     const rec = new SR()
+    const debug = (event: string, detail?: string) => handlersRef.current.onDebug?.(event, detail)
     rec.lang = handlersRef.current.lang
     rec.interimResults = true
     rec.continuous = true
@@ -77,21 +82,30 @@ export function useSpeech(handlers: Handlers) {
       for (let i = 0; i < e.results.length; i++) {
         if (!e.results[i].isFinal) isFinal = false
       }
+      debug(isFinal ? 'final' : 'interim', texts.join(' | '))
       if (texts.length) handlersRef.current.onResult(texts, isFinal)
     }
-    rec.onaudiostart = () => handlersRef.current.onAudioStart?.()
+    rec.onaudiostart = () => {
+      debug('audiostart')
+      handlersRef.current.onAudioStart?.()
+    }
+    rec.onspeechstart = () => debug('speechstart')
+    rec.onspeechend = () => debug('speechend')
     let error: string | undefined
     rec.onerror = (e: any) => {
       error = e.error
+      debug('error', e.error)
     }
     rec.onend = () => {
       if (recRef.current === rec) {
         recRef.current = null
+        debug('end')
         handlersRef.current.onEnd?.(error)
       }
     }
     recRef.current = rec
     try {
+      debug('start')
       rec.start()
     } catch {
       /* start 連點時可能丟 InvalidStateError,忽略 */
