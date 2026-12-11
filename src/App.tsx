@@ -6,6 +6,7 @@ import { matchDecision, SETTLE_MS } from './game/verdictTiming'
 import { cueReady } from './game/listenCue'
 import { FEEDBACK_MS } from './game/feedbackTiming'
 import { useSpeech, speechSupported } from './speech/useSpeech'
+import { isFailure, recoveryStep } from './speech/recovery'
 import LevelBackground from './components/LevelBackground'
 import { initAudio, playCorrect, playWrong, playLevelUp } from './audio/sfx'
 import { loadBoard, recordScore, fmtDate, type Board } from './game/leaderboard'
@@ -39,6 +40,8 @@ export default function App() {
   const [rushRemaining, setRushRemaining] = useState(RUSH_MS)
   const [verdict, setVerdict] = useState<Verdict | null>(null)
   const [confirmHome, setConfirmHome] = useState(false)
+  const [micBlocked, setMicBlocked] = useState(false) // 麥克風啟動不了,遊戲暫停中
+  const [micError, setMicError] = useState('') // 引擎回報的錯誤代碼,供排查
   const [board, setBoard] = useState<Board>(() => loadBoard())
   const [lastRank, setLastRank] = useState<number | null>(null)
   const [showBoard, setShowBoard] = useState(false)
@@ -49,6 +52,8 @@ export default function App() {
   const judgedRef = useRef(true)
   const listeningRef = useRef(false)
   const micLiveRef = useRef(false) // 本題的辨識引擎是否已開始收音
+  const startFailuresRef = useRef(0) // 辨識連續啟動失敗的次數
+  const retryRef = useRef<number>(0)
   const tickRef = useRef<number>(0)
   const settleRef = useRef<number>(0)
   const heldTextRef = useRef<string | null>(null) // 正在等它說完的那段文字
@@ -78,6 +83,7 @@ export default function App() {
     listeningRef.current = false
     window.clearInterval(tickRef.current)
     window.clearTimeout(settleRef.current)
+    window.clearTimeout(retryRef.current)
     abortRef.current()
     setVerdict({ ok, heard })
     if (ok) playCorrect(modeRef.current)
@@ -91,9 +97,23 @@ export default function App() {
     setPhase('feedback')
   }, [])
 
+  /** 暫停:停止收音與計時,由 confirmHome 的彈窗接手 */
+  const pauseGame = useCallback(() => {
+    if (modeRef.current === 'rush') {
+      pausedRushRemainRef.current = Math.max(0, rushDeadlineRef.current - Date.now())
+    }
+    judgedRef.current = true
+    listeningRef.current = false
+    window.clearInterval(tickRef.current)
+    window.clearTimeout(settleRef.current)
+    window.clearTimeout(retryRef.current)
+    heldTextRef.current = null
+    abortRef.current()
+    setConfirmHome(true)
+  }, [])
+
   const { start, stop, abort } = useSpeech({
     lang: t.speechLang,
-    micDeniedMessage: t.micDenied,
     onResult: (texts, isFinal) => {
       if (judgedRef.current) return
       const full = texts.map((t) => baseRef.current + t)
@@ -119,13 +139,24 @@ export default function App() {
     },
     onAudioStart: () => {
       micLiveRef.current = true
+      startFailuresRef.current = 0
     },
-    onEnd: () => {
-      // 引擎因靜音自行結束:時間還沒到就重啟續聽,保留已聽到的內容
-      if (!judgedRef.current && listeningRef.current) {
-        baseRef.current = transcriptRef.current ? transcriptRef.current + ' ' : ''
-        start()
+    onEnd: (error) => {
+      if (judgedRef.current || !listeningRef.current) return
+      if (isFailure(error)) startFailuresRef.current += 1
+      const step = recoveryStep(error, startFailuresRef.current)
+      if (step.kind === 'giveUp') {
+        pauseGame()
+        setMicError(error ?? '')
+        setMicBlocked(true)
+        return
       }
+      // 時間還沒到就重啟續聽,保留已聽到的內容
+      baseRef.current = transcriptRef.current ? transcriptRef.current + ' ' : ''
+      window.clearTimeout(retryRef.current)
+      retryRef.current = window.setTimeout(() => {
+        if (!judgedRef.current && listeningRef.current) start()
+      }, step.delayMs)
     },
   })
   abortRef.current = abort
@@ -207,23 +238,17 @@ export default function App() {
 
   // ── Home 鍵:警示彈窗 + 暫停 ──
 
+
   const requestHome = useCallback(() => {
-    if (modeRef.current === 'rush') {
-      pausedRushRemainRef.current = Math.max(0, rushDeadlineRef.current - Date.now())
-    }
-    judgedRef.current = true
-    listeningRef.current = false
-    window.clearInterval(tickRef.current)
-    window.clearTimeout(settleRef.current)
-    heldTextRef.current = null
-    abortRef.current()
-    setConfirmHome(true)
-  }, [])
+    setMicBlocked(false)
+    pauseGame()
+  }, [pauseGame])
 
   const resumeGame = useCallback(() => {
     if (modeRef.current === 'rush') {
       rushDeadlineRef.current = Date.now() + pausedRushRemainRef.current
     }
+    startFailuresRef.current = 0
     setConfirmHome(false) // 各 phase 的 effect 會自己重新啟動
   }, [])
 
@@ -583,11 +608,12 @@ export default function App() {
       {confirmHome && (
         <div className="overlay">
           <div className="card confirm enter">
-            <p className="confirm-title">{t.confirmHomeTitle}</p>
-            <p className="subtitle">{t.confirmHomeDesc}</p>
+            <p className="confirm-title">{micBlocked ? t.micBlockedTitle : t.confirmHomeTitle}</p>
+            <p className="subtitle">{micBlocked ? t.micBlockedDesc : t.confirmHomeDesc}</p>
+            {micBlocked && micError && <p className="hint">{t.errorCode(micError)}</p>}
             <div className="confirm-row">
               <button className="ghost" onClick={resumeGame}>
-                {t.resume}
+                {micBlocked ? t.retryMic : t.resume}
               </button>
               <button className="primary" onClick={goHome}>
                 {t.backHome}

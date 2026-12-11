@@ -14,7 +14,10 @@ export interface Strings {
   unsupported: string
   unsupportedHint: string
   micHint: string
-  micDenied: string
+  micBlockedTitle: string
+  micBlockedDesc: string
+  retryMic: string
+  errorCode: (code: string) => string
 
   classic: string
   classicDesc: string
@@ -75,7 +78,10 @@ const zh: Strings = {
   unsupported: '這個瀏覽器不支援語音辨識(Web Speech API)。',
   unsupportedHint: '請改用 Chrome、Edge 或 Safari 開啟。',
   micHint: '按下後請允許使用麥克風',
-  micDenied: '需要麥克風權限才能玩,請允許後重新整理。',
+  micBlockedTitle: '麥克風沒有回應',
+  micBlockedDesc: '請確認已允許這個網站使用麥克風,再試一次。',
+  retryMic: '再試一次',
+  errorCode: (code) => `錯誤代碼:${code}`,
 
   classic: '經典模式',
   classicDesc: '每答對十題登上一層新的山谷,時限越來越短',
@@ -134,7 +140,10 @@ const en: Strings = {
   unsupported: 'This browser does not support speech recognition (Web Speech API).',
   unsupportedHint: 'Please open the game in Chrome, Edge or Safari.',
   micHint: 'Allow microphone access when asked',
-  micDenied: 'The game needs microphone access. Please allow it and reload the page.',
+  micBlockedTitle: 'Microphone not responding',
+  micBlockedDesc: 'Check that this site is allowed to use the microphone, then try again.',
+  retryMic: 'Try again',
+  errorCode: (code) => `Error code: ${code}`,
 
   classic: 'Classic',
   classicDesc: 'Every ten correct answers takes you to a new valley, with less time per question',
