@@ -3,7 +3,8 @@ import { buildDeck, type Question } from './game/questions'
 import { getTheme, getTimeLimit, CORRECT_PER_LEVEL, MAX_LIVES } from './game/levels'
 import { ANSWER_PARSERS } from './game/answerParsers'
 import { matchDecision, SETTLE_MS } from './game/verdictTiming'
-import { cueReady } from './game/listenCue'
+import { cueReady, MIN_SHOW_MS } from './game/listenCue'
+import { appendDebugLine, formatDebugLine, playOptions } from './game/playOptions'
 import { FEEDBACK_MS } from './game/feedbackTiming'
 import { useSpeech, speechSupported } from './speech/useSpeech'
 import { isFailure, recoveryStep } from './speech/recovery'
@@ -20,6 +21,7 @@ type Mode = 'classic' | 'rush'
 const RUSH_MS = 60_000
 const RUSH_DECK_LEVEL = 3 // 極限模式不分等級,一開始就考到 9
 const RUSH_DECK_KEY = -1
+const OPTIONS = playOptions(typeof window === 'undefined' ? '' : window.location.search)
 
 interface Verdict {
   ok: boolean
@@ -41,6 +43,7 @@ export default function App() {
   const [verdict, setVerdict] = useState<Verdict | null>(null)
   const [confirmHome, setConfirmHome] = useState(false)
   const [micBlocked, setMicBlocked] = useState(false) // 麥克風啟動不了,遊戲暫停中
+  const [debugLog, setDebugLog] = useState<string[]>([])
   const [micError, setMicError] = useState('') // 引擎回報的錯誤代碼,供排查
   const [board, setBoard] = useState<Board>(() => loadBoard())
   const [lastRank, setLastRank] = useState<number | null>(null)
@@ -54,6 +57,7 @@ export default function App() {
   const micLiveRef = useRef(false) // 本題的辨識引擎是否已開始收音
   const startFailuresRef = useRef(0) // 辨識連續啟動失敗的次數
   const retryRef = useRef<number>(0)
+  const shownAtRef = useRef(0) // 這一題顯示的時間,診斷紀錄以它為基準
   const tickRef = useRef<number>(0)
   const settleRef = useRef<number>(0)
   const heldTextRef = useRef<string | null>(null) // 正在等它說完的那段文字
@@ -137,6 +141,12 @@ export default function App() {
       window.clearTimeout(settleRef.current)
       if (decision === 'confirm') judge(true, full[0])
     },
+    onDebug: OPTIONS.debug
+      ? (event, detail) =>
+          setDebugLog((log) =>
+            appendDebugLine(log, formatDebugLine(performance.now() - shownAtRef.current, event, detail)),
+          )
+      : undefined,
     onAudioStart: () => {
       micLiveRef.current = true
       startFailuresRef.current = 0
@@ -194,7 +204,9 @@ export default function App() {
     heldTextRef.current = null
     setTranscript('')
     setVerdict(null)
-    judgedRef.current = true // 由 show 階段的 effect 啟動辨識後才可判定
+    judgedRef.current = true // 辨識啟動後才可判定
+    shownAtRef.current = performance.now()
+    if (OPTIONS.debug) setDebugLog((log) => appendDebugLine(log, `── ${q.a}×${q.b} ──`))
     setPhase('show')
   }, [])
 
@@ -257,9 +269,14 @@ export default function App() {
     setPhase('idle')
   }, [])
 
-  // 題目一顯示就開始收音;等麥克風真的在收音了,才進入 listen 顯示作答提示
+  // 題目亮相片刻後進入 listen 開始收音。
+  // 提早收音(?early=1):題目一顯示就收音,等麥克風真的在收音了才進入 listen 顯示作答提示
   useEffect(() => {
     if (phase !== 'show' || confirmHome) return
+    if (!OPTIONS.earlyListen) {
+      const t = window.setTimeout(() => setPhase('listen'), MIN_SHOW_MS[mode])
+      return () => window.clearTimeout(t)
+    }
     judgedRef.current = false
     listeningRef.current = true
     micLiveRef.current = false
@@ -272,7 +289,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, confirmHome])
 
-  // 聽答:辨識已在 show 階段啟動(暫停後回來才需要重啟);經典模式加上單題倒數
+  // 聽答:辨識還沒在跑就啟動;經典模式加上單題倒數
   useEffect(() => {
     if (phase !== 'listen' || confirmHome) return
     judgedRef.current = false
@@ -604,6 +621,8 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {OPTIONS.debug && <pre className="debug-log">{debugLog.join('\n')}</pre>}
 
       {confirmHome && (
         <div className="overlay">
