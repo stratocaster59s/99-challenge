@@ -50,7 +50,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 26px;
+  padding: 18px 84px 18px 26px; /* 右側留給靜音按鈕 */
   font-size: 18px;
   letter-spacing: 0.05em;
 }
@@ -104,6 +104,27 @@ body {
 }
 
 .home-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.mute-btn {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  z-index: 20;
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  padding: 8px 11px;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.mute-btn:hover {
   background: rgba(255, 255, 255, 0.3);
 }
 
@@ -574,4 +595,32 @@ button.rush-btn:hover {
   color: #d8ffd8;
   background: rgba(0, 0, 0, 0.72);
   pointer-events: none;
+}
+
+/* 窄螢幕:頂列放不下場景名稱,只留等級 */
+@media (max-width: 480px) {
+  .hud {
+    padding: 18px 68px 18px 12px;
+  }
+
+  .home-btn {
+    margin-right: 8px;
+  }
+
+  .dots {
+    gap: 2px;
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+  }
+
+  .hud-item {
+    white-space: nowrap;
+  }
+
+  .hud-sub {
+    display: none;
+  }
 }

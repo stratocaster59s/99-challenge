@@ -9,7 +9,8 @@ import { FEEDBACK_MS } from './game/feedbackTiming'
 import { useSpeech, speechSupported } from './speech/useSpeech'
 import { isFailure, recoveryStep } from './speech/recovery'
 import LevelBackground from './components/LevelBackground'
-import { initAudio, playCorrect, playWrong, playLevelUp } from './audio/sfx'
+import { initAudio, playCorrect, playWrong, playLevelUp, setMuted as setSfxMuted } from './audio/sfx'
+import { loadMuted, saveMuted } from './audio/mute'
 import { loadBoard, recordScore, fmtDate, type Board } from './game/leaderboard'
 import { ALL_TABLES, loadTables, saveTables, toggleTable } from './game/tables'
 import { LANGS, loadLang, saveLang, type Lang } from './i18n/lang'
@@ -50,6 +51,7 @@ export default function App() {
   const [showBoard, setShowBoard] = useState(false)
   const [tables, setTables] = useState<number[]>(() => loadTables())
   const [lang, setLang] = useState<Lang>(() => loadLang())
+  const [muted, setMuted] = useState(() => loadMuted())
   const t = STRINGS[lang]
 
   const judgedRef = useRef(true)
@@ -238,6 +240,17 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    setSfxMuted(muted)
+  }, [muted])
+
+  const toggleMuted = useCallback(() => {
+    setMuted((m) => {
+      saveMuted(!m)
+      return !m
+    })
+  }, [])
+
+  useEffect(() => {
     document.documentElement.lang = t.htmlLang
     document.title = t.title
   }, [t])
@@ -417,6 +430,15 @@ export default function App() {
   return (
     <div className="app" style={{ color: theme.text }}>
       <LevelBackground level={level} />
+
+      <button
+        className="mute-btn"
+        onClick={toggleMuted}
+        aria-pressed={muted}
+        aria-label={muted ? t.unmuteAria : t.muteAria}
+      >
+        {muted ? '🔇' : '🔊'}
+      </button>
 
       {inGame && (
         <header className="hud">
