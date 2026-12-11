@@ -3,8 +3,6 @@ import { useCallback, useEffect, useRef } from 'react'
 interface Handlers {
   /** 辨識語言(BCP 47,例:zh-TW、en-US) */
   lang: string
-  /** 使用者拒絕麥克風權限時顯示的訊息 */
-  micDeniedMessage: string
   /**
    * 每次辨識更新都會呼叫。
    * texts 是「整段語音的多個候選讀法」(第 0 個是引擎最有把握的);
@@ -14,8 +12,11 @@ interface Handlers {
   onResult: (texts: string[], isFinal: boolean) => void
   /** 引擎回報麥克風開始收音時呼叫 */
   onAudioStart?: () => void
-  /** 辨識引擎自行結束時呼叫(例如靜音逾時) */
-  onEnd?: () => void
+  /**
+   * 辨識引擎自行結束時呼叫。
+   * error 是結束前引擎回報的錯誤代碼;正常結束(例如靜音逾時)時為 undefined。
+   */
+  onEnd?: (error?: string) => void
 }
 
 const MAX_ALTERNATIVES = 5
@@ -79,15 +80,14 @@ export function useSpeech(handlers: Handlers) {
       if (texts.length) handlersRef.current.onResult(texts, isFinal)
     }
     rec.onaudiostart = () => handlersRef.current.onAudioStart?.()
+    let error: string | undefined
+    rec.onerror = (e: any) => {
+      error = e.error
+    }
     rec.onend = () => {
       if (recRef.current === rec) {
         recRef.current = null
-        handlersRef.current.onEnd?.()
-      }
-    }
-    rec.onerror = (e: any) => {
-      if (e.error === 'not-allowed') {
-        alert(handlersRef.current.micDeniedMessage)
+        handlersRef.current.onEnd?.(error)
       }
     }
     recRef.current = rec
