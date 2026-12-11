@@ -62,6 +62,8 @@ export interface Strings {
   home: string
 
   homeAria: string
+  muteAria: string
+  unmuteAria: string
   confirmHomeTitle: string
   confirmHomeDesc: string
   resume: string
@@ -124,6 +126,8 @@ const zh: Strings = {
   home: '回首頁',
 
   homeAria: '返回首頁',
+  muteAria: '關閉音效',
+  unmuteAria: '開啟音效',
   confirmHomeTitle: '要返回首頁嗎?',
   confirmHomeDesc: '目前的進度會消失,不會留下紀錄。',
   resume: '繼續遊戲',
@@ -186,6 +190,8 @@ const en: Strings = {
   home: 'Home',
 
   homeAria: 'Back to home',
+  muteAria: 'Mute sound',
+  unmuteAria: 'Unmute sound',
   confirmHomeTitle: 'Go back to home?',
   confirmHomeDesc: 'Your progress in this game will be lost and not recorded.',
   resume: 'Keep playing',

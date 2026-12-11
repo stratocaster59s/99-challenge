@@ -4,6 +4,16 @@
  */
 
 let ctx: AudioContext | null = null
+let muted = false
+
+/** 靜音時所有音效都不發聲 */
+export function setMuted(value: boolean) {
+  muted = value
+}
+
+export function isMuted(): boolean {
+  return muted
+}
 
 function ensure(): AudioContext | null {
   if (typeof window === 'undefined') return null
@@ -37,6 +47,7 @@ export function soundLengthMs(notes: Note[]): number {
 }
 
 function play(notes: Note[]) {
+  if (muted) return
   const c = ensure()
   if (!c) return
   const t = c.currentTime
