@@ -46,14 +46,14 @@ export const HOMOPHONE_GROUPS: Array<[numeral: string, soundAlikes: string]> = [
   ['四', '司思私死似寺斯絲撕嘶飼賜伺嗣巳俟祀泗駟廝鷥'],
   // ㄨ
   ['五', '我舞無吳武午烏屋霧誤悟物勿巫侮捂鵡嫵務戊塢晤兀鶩吾梧蕪蜈毋唔污汙嗚鎢誣鄔'],
-  // ㄌㄧㄡ、ㄋㄧㄡ(另含 ㄌㄨ、ㄌㄩ)
-  ['六', '留流劉柳溜瘤榴硫路綠遛琉餾鎦騮瀏鎏綹蹓牛妞扭紐鈕'],
+  // ㄌㄧㄡ、ㄋㄧㄡ、ㄌㄧㄠ(另含 ㄌㄨ、ㄌㄩ)。「了」多唸輕聲且常被補在句尾,不收
+  ['六', '留流劉柳溜瘤榴硫路綠遛琉餾鎦騮瀏鎏綹蹓牛妞扭紐鈕料聊療遼廖撩寥瞭僚燎繚鐐嘹'],
   // ㄑㄧ、ㄔ
   ['七', '吃起期其氣旗妻棋齊器汽騎欺漆泣戚棲淒沏奇祈歧崎琪祺麒臍鰭岐琦啟乞企豈綺杞棄契砌迄憩遲池持尺齒赤斥翅恥馳癡痴弛'],
   // ㄅㄚ、ㄆㄚ、ㄉㄚ、ㄏㄚ
   ['八', '吧把爸巴拔罷壩芭疤靶叭扒笆跋霸耙粑鈀趴怕爬帕啪打大達答搭哈蛤'],
-  // ㄐㄧㄡ、ㄑㄧㄡ
-  ['九', '就酒久舊救糾揪究灸韭舅鳩疚咎臼廄赳啾鬮柩鷲球求秋丘邱囚裘酋'],
+  // ㄐㄧㄡ、ㄑㄧㄡ、ㄐㄧㄤ、ㄐㄧㄠ
+  ['九', '就酒久舊救糾揪究灸韭舅鳩疚咎臼廄赳啾鬮柩鷲球求秋丘邱囚裘酋講將江薑獎醬匠降蔣槳漿疆僵姜教叫腳交角較焦膠驕澆嬌蕉餃絞狡矯繳轎郊椒礁攪窖酵'],
   // ㄕ
   ['十', '是時石食實事世市室式視試師施詩失史使濕屍蝕識氏示士仕柿逝勢誓適釋飾獅屎矢駛始嗜噬拭恃侍溼蝨'],
   // ㄌㄧㄤ
@@ -70,6 +70,13 @@ const PHRASE_FILLERS = ['答案應該是', '我覺得是', '答案是', '應該�
 
 /** 語助詞。它們也可能是被辨錯的數字音(「呃」可能是「二」、「就是」可能是「九」),不一定能丟 */
 const INTERJECTIONS = ['就是', '嗯', '呃', '喔', '啊']
+
+/** ㄣ 音的字:整句話只有它時,當成沒發清楚的「五」;夾在別的字之間則是語助詞 */
+const BARE_FIVE = /^[嗯恩摁]+$/
+
+function isBareFive(text: string): boolean {
+  return BARE_FIVE.test(text.replace(/[\s,。.,!!??、~~…]/g, ''))
+}
 
 function strip(text: string, fillers: string[]): string {
   let t = text
@@ -224,6 +231,7 @@ function sibilantTolerantCandidates(text: string): number[] {
 export function isCorrect(text: string, answer: number): boolean {
   // 第 1 層:原文直接解析
   if (extractCandidates(text).includes(answer)) return true
+  if (answer === 5 && isBareFive(text)) return true
   // 第 2 層:剝贅詞
   const stripped = stripFillers(text)
   if (extractCandidates(stripped).includes(answer)) return true
