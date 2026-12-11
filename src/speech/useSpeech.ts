@@ -12,6 +12,8 @@ interface Handlers {
    * isFinal 為 true 表示目前聽到的內容都已定稿(玩家這句話說完了)。
    */
   onResult: (texts: string[], isFinal: boolean) => void
+  /** 引擎回報麥克風開始收音時呼叫 */
+  onAudioStart?: () => void
   /** 辨識引擎自行結束時呼叫(例如靜音逾時) */
   onEnd?: () => void
 }
@@ -36,6 +38,7 @@ export function useSpeech(handlers: Handlers) {
     const rec = recRef.current
     if (!rec) return
     rec.onresult = null
+    rec.onaudiostart = null
     rec.onend = null
     rec.onerror = null
     try {
@@ -75,6 +78,7 @@ export function useSpeech(handlers: Handlers) {
       }
       if (texts.length) handlersRef.current.onResult(texts, isFinal)
     }
+    rec.onaudiostart = () => handlersRef.current.onAudioStart?.()
     rec.onend = () => {
       if (recRef.current === rec) {
         recRef.current = null
