@@ -3,6 +3,7 @@ import { buildDeck, type Question } from './game/questions'
 import { getTheme, getTimeLimit, CORRECT_PER_LEVEL, MAX_LIVES } from './game/levels'
 import { ANSWER_PARSERS } from './game/answerParsers'
 import { matchDecision, SETTLE_MS } from './game/verdictTiming'
+import { cueReady } from './game/listenCue'
 import { useSpeech, speechSupported } from './speech/useSpeech'
 import LevelBackground from './components/LevelBackground'
 import { initAudio, playCorrect, playWrong, playLevelUp } from './audio/sfx'
@@ -46,6 +47,7 @@ export default function App() {
 
   const judgedRef = useRef(true)
   const listeningRef = useRef(false)
+  const micLiveRef = useRef(false) // 本題的辨識引擎是否已開始收音
   const tickRef = useRef<number>(0)
   const settleRef = useRef<number>(0)
   const heldTextRef = useRef<string | null>(null) // 正在等它說完的那段文字
@@ -114,6 +116,9 @@ export default function App() {
       window.clearTimeout(settleRef.current)
       if (decision === 'confirm') judge(true, full[0])
     },
+    onAudioStart: () => {
+      micLiveRef.current = true
+    },
     onEnd: () => {
       // 引擎因靜音自行結束:時間還沒到就重啟續聽,保留已聽到的內容
       if (!judgedRef.current && listeningRef.current) {
@@ -157,7 +162,7 @@ export default function App() {
     heldTextRef.current = null
     setTranscript('')
     setVerdict(null)
-    judgedRef.current = true // show 階段尚不可判定
+    judgedRef.current = true // 由 show 階段的 effect 啟動辨識後才可判定
     setPhase('show')
   }, [])
 
@@ -226,20 +231,29 @@ export default function App() {
     setPhase('idle')
   }, [])
 
-  // 題目亮相片刻後開始聽答
+  // 題目一顯示就開始收音;等麥克風真的在收音了,才進入 listen 顯示作答提示
   useEffect(() => {
     if (phase !== 'show' || confirmHome) return
-    const t = window.setTimeout(() => setPhase('listen'), mode === 'rush' ? 250 : 700)
-    return () => window.clearTimeout(t)
+    judgedRef.current = false
+    listeningRef.current = true
+    micLiveRef.current = false
+    start()
+    const shownAt = Date.now()
+    const iv = window.setInterval(() => {
+      if (cueReady(mode, Date.now() - shownAt, micLiveRef.current)) setPhase('listen')
+    }, 50)
+    return () => window.clearInterval(iv)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, confirmHome])
 
-  // 聽答:啟動辨識;經典模式再加上單題倒數
+  // 聽答:辨識已在 show 階段啟動(暫停後回來才需要重啟);經典模式加上單題倒數
   useEffect(() => {
     if (phase !== 'listen' || confirmHome) return
     judgedRef.current = false
-    listeningRef.current = true
-    start()
+    if (!listeningRef.current) {
+      listeningRef.current = true
+      start()
+    }
     if (mode === 'classic') {
       const limit = getTimeLimit(levelRef.current) * 1000
       setLimitMs(limit)
@@ -474,7 +488,7 @@ export default function App() {
             </>
           )}
 
-          {phase === 'show' && <div className="transcript">{t.ready}</div>}
+          {phase === 'show' && <div className="transcript">{transcript || t.ready}</div>}
 
           {phase === 'feedback' && verdict && (
             <div className={`verdict ${verdict.ok ? 'ok' : 'no'}`}>
